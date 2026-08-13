@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Real-Time Collaborative Canvas</title>
+  <style>
+    body { margin: 0; padding: 0; overflow: hidden; background: #121212; color: #fff; font-family: sans-serif; }
+    #toolbar { position: absolute; top: 15px; left: 15px; z-index: 10; display: flex; gap: 10px; background: rgba(0,0,0,0.8); padding: 12px; border-radius: 8px; align-items: center; }
+    input, button { cursor: pointer; padding: 6px 12px; border-radius: 4px; border: none; font-weight: bold; }
+    button { background: #ff4757; color: white; }
+    canvas { display: block; cursor: crosshair; }
+  </style>
+</head>
+<body>
+  <div id="toolbar">
+    <label for="colorPicker">Color:</label>
+    <input type="color" id="colorPicker" value="#00d2d3">
+    <label for="sizePicker">Size:</label>
+    <input type="range" id="sizePicker" min="1" max="25" value="5">
+    <button id="clearBtn">Clear Canvas</button>
+  </div>
+
+  <canvas id="canvas"></canvas>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const colorPicker = document.getElementById('colorPicker');
+    const sizePicker = document.getElementById('sizePicker');
+    const clearBtn = document.getElementById('clearBtn');
+
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+
+    let drawing = false;
+    let current = { x: 0, y: 0 };
+
+    function drawLine(x0, y0, x1, y1, color, size, emit = false) {
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = size;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+      ctx.closePath();
+
+      if (!emit) return;
+      socket.emit('draw', { x0, y0, x1, y1, color, size });
+    }
+
+    canvas.addEventListener('mousedown', (e) => {
+      drawing = true;
+      current.x = e.clientX;
+      current.y = e.clientY;
+    });
+
+    canvas.addEventListener('mousemove', (e) => {
+      if (!drawing) return;
+      drawLine(current.x, current.y, e.clientX, e.clientY, colorPicker.value, sizePicker.value, true);
+      current.x = e.clientX;
+      current.y = e.clientY;
+    });
+
+    canvas.addEventListener('mouseup', () => { drawing = false; });
+    canvas.addEventListener('mouseleave', () => { drawing = false; });
+
+    socket.on('draw', (data) => {
+      drawLine(data.x0, data.y0, data.x1, data.y1, data.color, data.size, false);
+    });
+
+    clearBtn.addEventListener('click', () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      socket.emit('clear');
+    });
+
+    socket.on('clear', () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    });
+
+    window.addEventListener('resize', () => {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    });
+  </script>
+</body>
+</html>
